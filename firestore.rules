@@ -1,0 +1,743 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Connection check document (non-sensitive ping)
+    match /test/connection {
+      allow get: if true;
+    }
+
+    // -------------------------------------------------------------------------
+    // Core Identity & Validation Primitives (Customer & Employee Roles)
+    // -------------------------------------------------------------------------
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedEmail() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    // Protected backend catalog & system configuration operator (never exposed as UI Admin role)
+    function isPlatformOperator() {
+      return isVerifiedEmail() && request.auth.token.email == 'rabsah404@gmail.com';
+    }
+
+    function staffRoleDocExists() {
+      return isSignedIn() && exists(/databases/$(database)/documents/staffRoles/$(request.auth.uid));
+    }
+
+    function getStaffRole() {
+      return get(/databases/$(database)/documents/staffRoles/$(request.auth.uid)).data.role;
+    }
+
+    function isEmployee() {
+      return isPlatformOperator()
+        || (isVerifiedEmail() && staffRoleDocExists() && getStaffRole() in ['employee', 'mechanic', 'service_manager', 'admin']);
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isOptString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isOptNumber(data, key) {
+      return !(key in data) || (data[key] is number);
+    }
+
+    function isOptBool(data, key) {
+      return !(key in data) || (data[key] is bool);
+    }
+
+    // -------------------------------------------------------------------------
+    // Entity Validation Blueprints
+    // -------------------------------------------------------------------------
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'accountStatus', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'phone', 'address', 'photoUrl', 'role', 'loyaltyPoints', 'referralCode', 'referredBy', 'savedServiceIds', 'emailNotifications', 'accountStatus', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 254
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && data.role in ['customer', 'employee', 'mechanic', 'service_manager', 'admin']
+        && data.accountStatus in ['active', 'suspended']
+        && isOptString(data, 'phone', 32)
+        && isOptString(data, 'address', 300)
+        && isOptString(data, 'photoUrl', 200000)
+        && isOptNumber(data, 'loyaltyPoints')
+        && isOptString(data, 'referralCode', 32)
+        && isOptString(data, 'referredBy', 32)
+        && isOptBool(data, 'emailNotifications')
+        && (!('savedServiceIds' in data) || (data.savedServiceIds is list && data.savedServiceIds.size() <= 50));
+    }
+
+    function isValidStaffRole(data) {
+      return data.keys().hasAll(['uid', 'role', 'assignedBy', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'role', 'assignedBy', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.role in ['employee', 'mechanic', 'service_manager', 'admin']
+        && data.assignedBy is string && data.assignedBy.size() >= 1 && data.assignedBy.size() <= 128
+        && isOptString(data, 'email', 254);
+    }
+
+    function isValidService(data) {
+      return data.keys().hasAll(['id', 'name', 'category', 'description', 'price', 'durationMins', 'available', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'name', 'slug', 'category', 'description', 'includedChecks', 'price', 'currency', 'durationMins', 'imageUrl', 'available', 'popularityScore', 'warrantyMonths', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 120
+        && data.category is string && data.category.size() >= 2 && data.category.size() <= 64
+        && data.description is string && data.description.size() >= 5 && data.description.size() <= 2000
+        && data.price is number && data.price >= 0 && data.price <= 100000
+        && data.durationMins is number && data.durationMins >= 15 && data.durationMins <= 1440
+        && data.available is bool
+        && isOptString(data, 'slug', 120)
+        && isOptString(data, 'currency', 8)
+        && isOptString(data, 'imageUrl', 200000)
+        && isOptNumber(data, 'popularityScore')
+        && isOptNumber(data, 'warrantyMonths')
+        && (!('includedChecks' in data) || (data.includedChecks is list && data.includedChecks.size() <= 20));
+    }
+
+    function isValidPackage(data) {
+      return data.keys().hasAll(['id', 'name', 'billingCycle', 'price', 'active', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'name', 'audience', 'description', 'billingCycle', 'price', 'currency', 'savingsPercent', 'includedServiceIds', 'highlights', 'active', 'updatedAt'])
+        && isValidId(data.id)
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 120
+        && data.billingCycle in ['one-time', 'quarterly', 'annual']
+        && data.price is number && data.price >= 0 && data.price <= 100000
+        && data.active is bool
+        && isOptString(data, 'audience', 120)
+        && isOptString(data, 'description', 1000)
+        && isOptString(data, 'currency', 8)
+        && isOptNumber(data, 'savingsPercent')
+        && (!('includedServiceIds' in data) || (data.includedServiceIds is list && data.includedServiceIds.size() <= 20))
+        && (!('highlights' in data) || (data.highlights is list && data.highlights.size() <= 15));
+    }
+
+    function isValidLocation(data) {
+      return data.keys().hasAll(['id', 'name', 'address', 'lat', 'lng', 'openHour', 'closeHour', 'capacityPerSlot', 'active'])
+        && data.keys().hasOnly(['id', 'name', 'address', 'city', 'phone', 'email', 'lat', 'lng', 'openHour', 'closeHour', 'closedDays', 'capacityPerSlot', 'active'])
+        && isValidId(data.id)
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 120
+        && data.address is string && data.address.size() >= 4 && data.address.size() <= 240
+        && data.lat is number && data.lng is number
+        && data.openHour is number && data.openHour >= 0 && data.openHour <= 23
+        && data.closeHour is number && data.closeHour >= 1 && data.closeHour <= 24
+        && data.capacityPerSlot is number && data.capacityPerSlot >= 1 && data.capacityPerSlot <= 50
+        && data.active is bool
+        && isOptString(data, 'city', 80)
+        && isOptString(data, 'phone', 32)
+        && isOptString(data, 'email', 254)
+        && (!('closedDays' in data) || (data.closedDays is list && data.closedDays.size() <= 7));
+    }
+
+    function isValidMechanic(data) {
+      return data.keys().hasAll(['id', 'name', 'title', 'locationId', 'specialties', 'available', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'uid', 'name', 'title', 'bio', 'photoUrl', 'locationId', 'specialties', 'yearsExperience', 'rating', 'available', 'workingDays', 'shiftStart', 'shiftEnd', 'updatedAt'])
+        && isValidId(data.id)
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 120
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 120
+        && isValidId(data.locationId)
+        && data.specialties is list && data.specialties.size() <= 20
+        && data.available is bool
+        && isOptString(data, 'uid', 128)
+        && isOptString(data, 'bio', 800)
+        && isOptString(data, 'photoUrl', 200000)
+        && isOptNumber(data, 'yearsExperience')
+        && isOptNumber(data, 'rating')
+        && isOptString(data, 'shiftStart', 10)
+        && isOptString(data, 'shiftEnd', 10)
+        && (!('workingDays' in data) || (data.workingDays is list && data.workingDays.size() <= 7));
+    }
+
+    function isValidVehicle(data) {
+      return data.keys().hasAll(['id', 'ownerId', 'brand', 'model', 'year', 'registrationNumber', 'vehicleType', 'fuelType', 'transmission', 'mileage', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'brand', 'model', 'year', 'registrationNumber', 'vehicleType', 'fuelType', 'transmission', 'color', 'mileage', 'imageUrl', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.ownerId)
+        && data.brand is string && data.brand.size() >= 1 && data.brand.size() <= 64
+        && data.model is string && data.model.size() >= 1 && data.model.size() <= 64
+        && data.year is number && data.year >= 1950 && data.year <= 2030
+        && data.registrationNumber is string && data.registrationNumber.size() >= 2 && data.registrationNumber.size() <= 24
+        && data.vehicleType in ['Sedan', 'SUV', 'Coupe', 'Hatchback', 'Truck', 'EV', 'Van']
+        && data.fuelType in ['Petrol', 'Diesel', 'Hybrid', 'Electric', 'Plug-in Hybrid']
+        && data.transmission in ['Automatic', 'Manual', 'Dual-Clutch', 'Single-Speed EV']
+        && data.mileage is number && data.mileage >= 0 && data.mileage <= 2000000
+        && isOptString(data, 'color', 40)
+        && isOptString(data, 'imageUrl', 200000);
+    }
+
+    function isValidBooking(data) {
+      return data.keys().hasAll(['id', 'reference', 'customerId', 'vehicleId', 'serviceId', 'locationId', 'date', 'timeSlot', 'status', 'paymentMethod', 'paymentStatus', 'totalAmount', 'slotLockKey', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'reference', 'customerId', 'customerName', 'customerEmail', 'customerPhone', 'vehicleId', 'vehicleSummary', 'serviceId', 'serviceName', 'serviceDurationMins', 'locationId', 'locationName', 'date', 'timeSlot', 'mechanicId', 'mechanicUid', 'mechanicName', 'notes', 'status', 'paymentMethod', 'paymentStatus', 'currency', 'subtotal', 'discountAmount', 'couponCode', 'loyaltyPointsUsed', 'totalAmount', 'slotLockKey', 'reviewed', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.reference is string && data.reference.size() >= 4 && data.reference.size() <= 32
+        && isValidId(data.customerId)
+        && isValidId(data.vehicleId)
+        && isValidId(data.serviceId)
+        && isValidId(data.locationId)
+        && data.date is string && data.date.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.timeSlot is string && data.timeSlot.matches('^\\d{2}:\\d{2}$')
+        && data.status in ['Pending', 'Confirmed', 'Assigned', 'Accepted', 'Vehicle Received', 'Inspection', 'In Progress', 'Waiting for Parts', 'Completed', 'Cancelled']
+        && data.paymentMethod in ['cash', 'online']
+        && data.paymentStatus in ['pending', 'paid', 'failed', 'refunded', 'requires_configuration']
+        && data.totalAmount is number && data.totalAmount >= 0 && data.totalAmount <= 100000
+        && isValidId(data.slotLockKey)
+        && isOptString(data, 'customerName', 120)
+        && isOptString(data, 'customerEmail', 254)
+        && isOptString(data, 'customerPhone', 32)
+        && isOptString(data, 'vehicleSummary', 160)
+        && isOptString(data, 'serviceName', 120)
+        && isOptNumber(data, 'serviceDurationMins')
+        && isOptString(data, 'locationName', 120)
+        && isOptString(data, 'mechanicId', 128)
+        && isOptString(data, 'mechanicUid', 128)
+        && isOptString(data, 'mechanicName', 120)
+        && isOptString(data, 'notes', 1000)
+        && isOptString(data, 'currency', 8)
+        && isOptNumber(data, 'subtotal')
+        && isOptNumber(data, 'discountAmount')
+        && isOptString(data, 'couponCode', 40)
+        && isOptNumber(data, 'loyaltyPointsUsed')
+        && isOptBool(data, 'reviewed');
+    }
+
+    function isValidBookingStatusHistory(data) {
+      return data.keys().hasAll(['id', 'bookingId', 'status', 'changedBy', 'changedByRole', 'createdAt'])
+        && data.keys().hasOnly(['id', 'bookingId', 'status', 'note', 'changedBy', 'changedByName', 'changedByRole', 'createdAt'])
+        && isValidId(data.id)
+        && isValidId(data.bookingId)
+        && data.status is string && data.status.size() >= 2 && data.status.size() <= 40
+        && isValidId(data.changedBy)
+        && data.changedByRole is string && data.changedByRole.size() >= 2 && data.changedByRole.size() <= 32
+        && isOptString(data, 'note', 500)
+        && isOptString(data, 'changedByName', 120);
+    }
+
+    function isValidSlotReservation(data) {
+      return data.keys().hasAll(['lockKey', 'bookingId', 'customerId', 'locationId', 'date', 'timeSlot', 'durationMins', 'bayIndex', 'status', 'createdAt'])
+        && data.keys().hasOnly(['lockKey', 'bookingId', 'customerId', 'locationId', 'date', 'timeSlot', 'durationMins', 'bayIndex', 'mechanicId', 'status', 'createdAt'])
+        && isValidId(data.lockKey)
+        && isValidId(data.bookingId)
+        && isValidId(data.customerId)
+        && isValidId(data.locationId)
+        && data.date is string && data.date.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.timeSlot is string && data.timeSlot.matches('^\\d{2}:\\d{2}$')
+        && data.durationMins is number && data.durationMins >= 15 && data.durationMins <= 1440
+        && data.bayIndex is number && data.bayIndex >= 1 && data.bayIndex <= 50
+        && data.status in ['active', 'cancelled']
+        && isOptString(data, 'mechanicId', 128);
+    }
+
+    function isValidPaymentRecord(data) {
+      return data.keys().hasAll(['id', 'bookingId', 'invoiceNumber', 'customerId', 'amount', 'method', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'bookingId', 'bookingReference', 'invoiceNumber', 'customerId', 'customerName', 'mechanicUid', 'amount', 'currency', 'method', 'status', 'providerIntentId', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.bookingId)
+        && data.invoiceNumber is string && data.invoiceNumber.size() >= 4 && data.invoiceNumber.size() <= 32
+        && isValidId(data.customerId)
+        && data.amount is number && data.amount >= 0 && data.amount <= 100000
+        && data.method in ['cash', 'online']
+        && data.status in ['pending', 'paid', 'failed', 'refunded', 'requires_configuration']
+        && isOptString(data, 'bookingReference', 32)
+        && isOptString(data, 'customerName', 120)
+        && isOptString(data, 'mechanicUid', 128)
+        && isOptString(data, 'currency', 8)
+        && isOptString(data, 'providerIntentId', 128);
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll(['id', 'recipientId', 'channel', 'type', 'title', 'message', 'read', 'createdAt'])
+        && data.keys().hasOnly(['id', 'recipientId', 'channel', 'type', 'title', 'message', 'bookingId', 'read', 'createdAt'])
+        && isValidId(data.id)
+        && data.recipientId is string && data.recipientId.size() >= 1 && data.recipientId.size() <= 128
+        && data.channel in ['user', 'employee', 'admin']
+        && data.type is string && data.type.size() >= 2 && data.type.size() <= 64
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.message is string && data.message.size() >= 1 && data.message.size() <= 500
+        && data.read is bool
+        && isOptString(data, 'bookingId', 128);
+    }
+
+    function isValidReview(data) {
+      return data.keys().hasAll(['id', 'bookingId', 'serviceId', 'customerId', 'customerName', 'rating', 'comment', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'bookingId', 'serviceId', 'serviceName', 'customerId', 'customerName', 'rating', 'comment', 'status', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.bookingId)
+        && isValidId(data.serviceId)
+        && isValidId(data.customerId)
+        && data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 120
+        && data.rating is number && data.rating >= 1 && data.rating <= 5
+        && data.comment is string && data.comment.size() >= 5 && data.comment.size() <= 1000
+        && data.status in ['published', 'hidden']
+        && isOptString(data, 'serviceName', 120);
+    }
+
+    function isValidCoupon(data) {
+      return data.keys().hasAll(['id', 'code', 'title', 'discountType', 'discountValue', 'minSpend', 'active'])
+        && data.keys().hasOnly(['id', 'code', 'title', 'description', 'discountType', 'discountValue', 'minSpend', 'currency', 'active', 'expiresAt'])
+        && isValidId(data.id)
+        && data.code is string && data.code.size() >= 2 && data.code.size() <= 40
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 120
+        && data.discountType in ['percent', 'fixed']
+        && data.discountValue is number && data.discountValue > 0 && data.discountValue <= 10000
+        && data.minSpend is number && data.minSpend >= 0 && data.minSpend <= 100000
+        && data.active is bool
+        && isOptString(data, 'description', 300)
+        && isOptString(data, 'currency', 8)
+        && isOptString(data, 'expiresAt', 40);
+    }
+
+    function isValidReminder(data) {
+      return data.keys().hasAll(['id', 'vehicleId', 'customerId', 'title', 'priority', 'completed', 'createdAt'])
+        && data.keys().hasOnly(['id', 'vehicleId', 'vehicleSummary', 'customerId', 'title', 'dueDate', 'dueMileage', 'priority', 'completed', 'createdAt'])
+        && isValidId(data.id)
+        && isValidId(data.vehicleId)
+        && isValidId(data.customerId)
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 160
+        && data.priority in ['routine', 'upcoming', 'urgent']
+        && data.completed is bool
+        && isOptString(data, 'vehicleSummary', 120)
+        && isOptString(data, 'dueDate', 32)
+        && isOptNumber(data, 'dueMileage');
+    }
+
+    function isValidContactMessage(data) {
+      return data.keys().hasAll(['id', 'name', 'email', 'subject', 'message', 'status', 'createdAt'])
+        && data.keys().hasOnly(['id', 'name', 'email', 'phone', 'subject', 'message', 'status', 'adminNotes', 'createdAt'])
+        && isValidId(data.id)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 254
+        && data.subject is string && data.subject.size() >= 2 && data.subject.size() <= 160
+        && data.message is string && data.message.size() >= 5 && data.message.size() <= 2000
+        && data.status in ['new', 'in_review', 'resolved']
+        && isOptString(data, 'phone', 32)
+        && isOptString(data, 'adminNotes', 1000);
+    }
+
+    function isValidActivityLog(data) {
+      return data.keys().hasAll(['id', 'actorId', 'actorRole', 'action', 'targetType', 'targetId', 'createdAt'])
+        && data.keys().hasOnly(['id', 'actorId', 'actorEmail', 'actorRole', 'action', 'targetType', 'targetId', 'details', 'createdAt'])
+        && isValidId(data.id)
+        && isValidId(data.actorId)
+        && data.actorRole is string && data.actorRole.size() >= 2 && data.actorRole.size() <= 32
+        && data.action is string && data.action.size() >= 2 && data.action.size() <= 120
+        && data.targetType is string && data.targetType.size() >= 2 && data.targetType.size() <= 64
+        && data.targetId is string && data.targetId.size() >= 1 && data.targetId.size() <= 128
+        && isOptString(data, 'actorEmail', 254)
+        && isOptString(data, 'details', 500);
+    }
+
+    function isValidSettings(data) {
+      return data.keys().hasAll(['businessName', 'supportEmail', 'supportPhone', 'cancellationWindowHours', 'allowMechanicSelection', 'updatedAt'])
+        && data.keys().hasOnly(['businessName', 'tagline', 'country', 'currency', 'timezone', 'supportEmail', 'supportPhone', 'cancellationWindowHours', 'loyaltyEarnRate', 'allowMechanicSelection', 'businessHoursSummary', 'updatedAt'])
+        && data.businessName is string && data.businessName.size() >= 2 && data.businessName.size() <= 120
+        && data.supportEmail is string && data.supportEmail.size() >= 3 && data.supportEmail.size() <= 254
+        && data.supportPhone is string && data.supportPhone.size() >= 4 && data.supportPhone.size() <= 32
+        && data.cancellationWindowHours is number && data.cancellationWindowHours >= 0 && data.cancellationWindowHours <= 168
+        && data.allowMechanicSelection is bool
+        && isOptString(data, 'tagline', 200)
+        && isOptString(data, 'country', 64)
+        && isOptString(data, 'currency', 8)
+        && isOptString(data, 'timezone', 64)
+        && isOptNumber(data, 'loyaltyEarnRate')
+        && isOptString(data, 'businessHoursSummary', 200);
+    }
+
+    // -------------------------------------------------------------------------
+    // Collection Rules
+    // -------------------------------------------------------------------------
+
+    // 1. Users (PII isolated to owner or platform operator)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isPlatformOperator());
+      allow list: if isPlatformOperator();
+      allow create: if isValidId(userId)
+        && isSignedIn()
+        && isOwner(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == userId
+        && incoming().accountStatus == 'active'
+        && (incoming().role == 'customer' || (incoming().role == 'employee' && isPlatformOperator()));
+      allow update: if isValidId(userId)
+        && isSignedIn()
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && (
+          isPlatformOperator()
+          || (
+            isOwner(userId)
+            && incoming().role == existing().role
+            && incoming().accountStatus == existing().accountStatus
+            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'phone', 'address', 'photoUrl', 'savedServiceIds', 'emailNotifications', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(userId) && isPlatformOperator();
+    }
+
+    // 2. Staff Roles (Backend-protected; employee can read own doc)
+    match /staffRoles/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isPlatformOperator());
+      allow list: if isPlatformOperator();
+      allow create, update: if isValidId(userId) && isPlatformOperator() && isValidStaffRole(incoming()) && incoming().uid == userId;
+      allow delete: if isValidId(userId) && isPlatformOperator();
+    }
+
+    // 3. Services Catalog (Public read; backend-protected write)
+    match /services/{serviceId} {
+      allow get: if isValidId(serviceId);
+      allow list: if true;
+      allow create: if isValidId(serviceId) && isPlatformOperator() && isValidService(incoming()) && incoming().id == serviceId;
+      allow update: if isValidId(serviceId) && isPlatformOperator() && isValidService(incoming()) && incoming().id == existing().id && incoming().createdAt == existing().createdAt;
+      allow delete: if isValidId(serviceId) && isPlatformOperator();
+    }
+
+    // 4. Service Packages (Public read; backend-protected write)
+    match /packages/{packageId} {
+      allow get: if isValidId(packageId);
+      allow list: if true;
+      allow create, update: if isValidId(packageId) && isPlatformOperator() && isValidPackage(incoming()) && incoming().id == packageId;
+      allow delete: if isValidId(packageId) && isPlatformOperator();
+    }
+
+    // 5. Workshop Locations (Public read; backend-protected write)
+    match /locations/{locationId} {
+      allow get: if isValidId(locationId);
+      allow list: if true;
+      allow create, update: if isValidId(locationId) && isPlatformOperator() && isValidLocation(incoming()) && incoming().id == locationId;
+      allow delete: if isValidId(locationId) && isPlatformOperator();
+    }
+
+    // 6. Employees / Technicians Directory (Public read; linked employee can update shift schedule)
+    match /mechanics/{mechanicId} {
+      allow get: if isValidId(mechanicId);
+      allow list: if true;
+      allow create: if isValidId(mechanicId) && isPlatformOperator() && isValidMechanic(incoming()) && incoming().id == mechanicId;
+      allow update: if isValidId(mechanicId) && isValidMechanic(incoming()) && incoming().id == existing().id && (
+        isPlatformOperator()
+        || (
+          isEmployee()
+          && ('uid' in existing())
+          && existing().uid == request.auth.uid
+          && incoming().diff(existing()).affectedKeys().hasOnly(['available', 'workingDays', 'shiftStart', 'shiftEnd', 'updatedAt'])
+        )
+      );
+      allow delete: if isValidId(mechanicId) && isPlatformOperator();
+    }
+
+    // 7. Customer Vehicles (Owner or Employee read for assigned servicing)
+    match /vehicles/{vehicleId} {
+      allow get: if isValidId(vehicleId) && (isOwner(existing().ownerId) || isEmployee());
+      allow list: if isSignedIn() && (isEmployee() || resource.data.ownerId == request.auth.uid);
+      allow create: if isValidId(vehicleId)
+        && isSignedIn()
+        && isValidVehicle(incoming())
+        && incoming().id == vehicleId
+        && incoming().ownerId == request.auth.uid;
+      allow update: if isValidId(vehicleId)
+        && isSignedIn()
+        && isValidVehicle(incoming())
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && (
+          isPlatformOperator()
+          || (isOwner(existing().ownerId) && incoming().diff(existing()).affectedKeys().hasOnly(['brand', 'model', 'year', 'registrationNumber', 'vehicleType', 'fuelType', 'transmission', 'color', 'mileage', 'imageUrl', 'updatedAt']))
+        );
+      allow delete: if isValidId(vehicleId) && (isOwner(existing().ownerId) || isPlatformOperator());
+    }
+
+    // 8. Bookings (Customer owner or Assigned Employee; atomic slot lock required on create)
+    match /bookings/{bookingId} {
+      allow get: if isValidId(bookingId) && (
+        isOwner(existing().customerId)
+        || isPlatformOperator()
+        || (isEmployee() && existing().mechanicUid == request.auth.uid)
+      );
+      allow list: if isSignedIn() && (
+        isPlatformOperator()
+        || resource.data.customerId == request.auth.uid
+        || (isEmployee() && resource.data.mechanicUid == request.auth.uid)
+      );
+      allow create: if isValidId(bookingId)
+        && isSignedIn()
+        && isValidBooking(incoming())
+        && incoming().id == bookingId
+        && incoming().customerId == request.auth.uid
+        && incoming().status == 'Pending'
+        && incoming().paymentStatus == 'pending'
+        && exists(/databases/$(database)/documents/services/$(incoming().serviceId))
+        && exists(/databases/$(database)/documents/locations/$(incoming().locationId))
+        && existsAfter(/databases/$(database)/documents/slotReservations/$(incoming().slotLockKey));
+      allow update: if isValidId(bookingId)
+        && isSignedIn()
+        && isValidBooking(incoming())
+        && incoming().id == existing().id
+        && incoming().customerId == existing().customerId
+        && incoming().reference == existing().reference
+        && incoming().createdAt == existing().createdAt
+        && (
+          isPlatformOperator()
+          || (
+            isEmployee()
+            && existing().mechanicUid == request.auth.uid
+            && existing().status != 'Cancelled'
+            && existing().status != 'Completed'
+            && incoming().totalAmount == existing().totalAmount
+            && incoming().paymentStatus == existing().paymentStatus
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'notes', 'updatedAt'])
+          )
+          || (
+            isEmployee()
+            && existing().mechanicUid == request.auth.uid
+            && existing().status != 'Cancelled'
+            && existing().paymentMethod == 'cash'
+            && existing().paymentStatus == 'pending'
+            && incoming().paymentStatus == 'paid'
+            && incoming().totalAmount == existing().totalAmount
+            && incoming().diff(existing()).affectedKeys().hasOnly(['paymentStatus', 'updatedAt', 'status', 'notes'])
+          )
+          || (
+            isOwner(existing().customerId)
+            && existing().status != 'Completed'
+            && existing().status != 'Cancelled'
+            && incoming().totalAmount == existing().totalAmount
+            && incoming().paymentStatus == existing().paymentStatus
+            && (
+              (incoming().status == 'Cancelled' && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+              || (incoming().diff(existing()).affectedKeys().hasOnly(['date', 'timeSlot', 'slotLockKey', 'updatedAt']))
+            )
+          )
+          || (
+            isOwner(existing().customerId)
+            && existing().status == 'Completed'
+            && incoming().status == 'Completed'
+            && incoming().reviewed == true
+            && incoming().diff(existing()).affectedKeys().hasOnly(['reviewed', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(bookingId) && isPlatformOperator();
+
+      // Booking Status History Subcollection (Master Gate)
+      match /statusHistory/{historyId} {
+        allow get: if isValidId(bookingId) && isValidId(historyId) && (
+          isOwner(get(/databases/$(database)/documents/bookings/$(bookingId)).data.customerId)
+          || isPlatformOperator()
+          || (isEmployee() && get(/databases/$(database)/documents/bookings/$(bookingId)).data.mechanicUid == request.auth.uid)
+        );
+        allow list: if isValidId(bookingId) && (
+          isOwner(get(/databases/$(database)/documents/bookings/$(bookingId)).data.customerId)
+          || isPlatformOperator()
+          || (isEmployee() && get(/databases/$(database)/documents/bookings/$(bookingId)).data.mechanicUid == request.auth.uid)
+        );
+        allow create: if isValidId(bookingId)
+          && isValidId(historyId)
+          && isSignedIn()
+          && isValidBookingStatusHistory(incoming())
+          && incoming().id == historyId
+          && incoming().bookingId == bookingId
+          && incoming().changedBy == request.auth.uid
+          && (
+            isPlatformOperator()
+            || (isEmployee() && get(/databases/$(database)/documents/bookings/$(bookingId)).data.mechanicUid == request.auth.uid)
+            || isOwner(getAfter(/databases/$(database)/documents/bookings/$(bookingId)).data.customerId)
+          );
+      }
+    }
+
+    // 9. PII-Free Slot Reservations (Public read for real-time slot computation; owner atomic write)
+    match /slotReservations/{lockKey} {
+      allow get: if isValidId(lockKey);
+      allow list: if true;
+      allow create: if isValidId(lockKey)
+        && isSignedIn()
+        && isValidSlotReservation(incoming())
+        && incoming().lockKey == lockKey
+        && incoming().customerId == request.auth.uid
+        && incoming().status == 'active';
+      allow update: if isValidId(lockKey)
+        && isSignedIn()
+        && isValidSlotReservation(incoming())
+        && incoming().lockKey == existing().lockKey
+        && incoming().customerId == existing().customerId
+        && (isPlatformOperator() || isOwner(existing().customerId));
+      allow delete: if isValidId(lockKey) && (isPlatformOperator() || isOwner(existing().customerId));
+    }
+
+    // 10. Payments & OMR Invoices (Isolated to Customer or Assigned Employee for Cash settlement)
+    match /payments/{paymentId} {
+      allow get: if isValidId(paymentId) && (
+        isOwner(existing().customerId)
+        || isPlatformOperator()
+        || (isEmployee() && ('mechanicUid' in existing()) && existing().mechanicUid == request.auth.uid)
+      );
+      allow list: if isSignedIn() && (
+        isPlatformOperator()
+        || resource.data.customerId == request.auth.uid
+        || (isEmployee() && resource.data.mechanicUid == request.auth.uid)
+      );
+      allow create: if isValidId(paymentId)
+        && isSignedIn()
+        && isValidPaymentRecord(incoming())
+        && incoming().id == paymentId
+        && incoming().customerId == request.auth.uid
+        && incoming().status == 'pending';
+      allow update: if isValidId(paymentId)
+        && isSignedIn()
+        && isValidPaymentRecord(incoming())
+        && incoming().id == existing().id
+        && incoming().customerId == existing().customerId
+        && (
+          isPlatformOperator()
+          || (
+            isEmployee()
+            && ('mechanicUid' in existing())
+            && existing().mechanicUid == request.auth.uid
+            && existing().method == 'cash'
+            && existing().status == 'pending'
+            && incoming().status == 'paid'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(paymentId) && isPlatformOperator();
+    }
+
+    // 11. Notifications (Isolated to recipient)
+    match /notifications/{notificationId} {
+      allow get: if isValidId(notificationId) && isSignedIn() && (
+        existing().recipientId == request.auth.uid
+        || (existing().channel in ['employee', 'admin'] && isPlatformOperator())
+      );
+      allow list: if isSignedIn() && (
+        resource.data.recipientId == request.auth.uid
+        || (resource.data.channel in ['employee', 'admin'] && isPlatformOperator())
+      );
+      allow create: if isValidId(notificationId)
+        && isSignedIn()
+        && isValidNotification(incoming())
+        && incoming().id == notificationId
+        && (
+          isEmployee()
+          || incoming().recipientId == request.auth.uid
+          || incoming().channel in ['employee', 'admin']
+        );
+      allow update: if isValidId(notificationId)
+        && isSignedIn()
+        && isValidNotification(incoming())
+        && incoming().id == existing().id
+        && incoming().diff(existing()).affectedKeys().hasOnly(['read'])
+        && (
+          existing().recipientId == request.auth.uid
+          || (existing().channel in ['employee', 'admin'] && isPlatformOperator())
+        );
+      allow delete: if isValidId(notificationId) && (isPlatformOperator() || isOwner(existing().recipientId));
+    }
+
+    // 12. Reviews (Published readable publicly; creation requires Completed booking owned by reviewer)
+    match /reviews/{reviewId} {
+      allow get: if isValidId(reviewId) && (existing().status == 'published' || isOwner(existing().customerId) || isPlatformOperator());
+      allow list: if resource.data.status == 'published' || (isSignedIn() && (isPlatformOperator() || resource.data.customerId == request.auth.uid));
+      allow create: if isValidId(reviewId)
+        && isSignedIn()
+        && isValidReview(incoming())
+        && incoming().id == reviewId
+        && incoming().customerId == request.auth.uid
+        && incoming().status == 'published'
+        && get(/databases/$(database)/documents/bookings/$(incoming().bookingId)).data.customerId == request.auth.uid
+        && get(/databases/$(database)/documents/bookings/$(incoming().bookingId)).data.status == 'Completed';
+      allow update: if isValidId(reviewId)
+        && isSignedIn()
+        && isValidReview(incoming())
+        && incoming().id == existing().id
+        && incoming().bookingId == existing().bookingId
+        && incoming().customerId == existing().customerId
+        && (
+          isPlatformOperator()
+          || (isOwner(existing().customerId) && incoming().status == existing().status && incoming().diff(existing()).affectedKeys().hasOnly(['rating', 'comment', 'updatedAt']))
+        );
+      allow delete: if isValidId(reviewId) && isPlatformOperator();
+    }
+
+    // 13. Coupons & Offers (Public read; backend-protected write)
+    match /coupons/{couponId} {
+      allow get: if isValidId(couponId);
+      allow list: if true;
+      allow create, update: if isValidId(couponId) && isPlatformOperator() && isValidCoupon(incoming()) && incoming().id == couponId;
+      allow delete: if isValidId(couponId) && isPlatformOperator();
+    }
+
+    // 14. Legacy Loyalty Transactions (Disabled — Loyalty program removed)
+    match /loyaltyTransactions/{txId} {
+      allow read, write: if false;
+    }
+
+    // 15. Maintenance Reminders (Owner or Platform Operator)
+    match /maintenanceReminders/{reminderId} {
+      allow get: if isValidId(reminderId) && (isOwner(existing().customerId) || isPlatformOperator());
+      allow list: if isSignedIn() && (isPlatformOperator() || resource.data.customerId == request.auth.uid);
+      allow create: if isValidId(reminderId)
+        && isSignedIn()
+        && isValidReminder(incoming())
+        && incoming().id == reminderId
+        && (isPlatformOperator() || incoming().customerId == request.auth.uid);
+      allow update: if isValidId(reminderId)
+        && isSignedIn()
+        && isValidReminder(incoming())
+        && incoming().id == existing().id
+        && incoming().customerId == existing().customerId
+        && (isPlatformOperator() || isOwner(existing().customerId));
+      allow delete: if isValidId(reminderId) && (isOwner(existing().customerId) || isPlatformOperator());
+    }
+
+    // 16. Contact Messages (Anyone can submit; backend-protected read)
+    match /contactMessages/{messageId} {
+      allow get, list: if isPlatformOperator();
+      allow create: if isValidId(messageId)
+        && isValidContactMessage(incoming())
+        && incoming().id == messageId
+        && incoming().status == 'new';
+      allow update: if isValidId(messageId) && isPlatformOperator() && isValidContactMessage(incoming()) && incoming().id == existing().id;
+      allow delete: if isValidId(messageId) && isPlatformOperator();
+    }
+
+    // 17. Activity Logs (Employee create, backend-protected read)
+    match /activityLogs/{logId} {
+      allow get, list: if isPlatformOperator();
+      allow create: if isValidId(logId)
+        && isEmployee()
+        && isValidActivityLog(incoming())
+        && incoming().id == logId
+        && incoming().actorId == request.auth.uid;
+      allow update, delete: if false;
+    }
+
+    // 18. Workshop Settings (Public read for Oman hours/contact; backend-protected write)
+    match /settings/{settingId} {
+      allow get: if isValidId(settingId);
+      allow list: if true;
+      allow create, update: if isValidId(settingId) && isPlatformOperator() && isValidSettings(incoming());
+      allow delete: if false;
+    }
+  }
+}

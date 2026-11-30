@@ -1,0 +1,444 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated DreamonX Oman customer or employee account.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 254 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "phone": { "type": "string", "maxLength": 32 },
+        "address": { "type": "string", "maxLength": 300 },
+        "photoUrl": { "type": "string", "maxLength": 200000 },
+        "role": { "type": "string", "enum": ["customer", "employee"] },
+        "savedServiceIds": { "type": "array" },
+        "emailNotifications": { "type": "boolean" },
+        "accountStatus": { "type": "string", "enum": ["active", "suspended"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "role", "accountStatus", "createdAt", "updatedAt"]
+    },
+    "StaffRole": {
+      "title": "StaffRole",
+      "description": "Authoritative employee role assignment.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 254 },
+        "role": { "type": "string", "enum": ["employee"] },
+        "assignedBy": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "role", "assignedBy", "updatedAt"]
+    },
+    "ServiceItem": {
+      "title": "ServiceItem",
+      "description": "DreamonX Oman automotive service catalog item priced in OMR.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "slug": { "type": "string", "maxLength": 120 },
+        "category": { "type": "string", "maxLength": 64 },
+        "description": { "type": "string", "maxLength": 2000 },
+        "includedChecks": { "type": "array" },
+        "price": { "type": "number" },
+        "currency": { "type": "string", "maxLength": 8 },
+        "durationMins": { "type": "number" },
+        "imageUrl": { "type": "string", "maxLength": 200000 },
+        "available": { "type": "boolean" },
+        "popularityScore": { "type": "number" },
+        "warrantyMonths": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "category", "description", "price", "durationMins", "available", "createdAt", "updatedAt"]
+    },
+    "ServicePackage": {
+      "title": "ServicePackage",
+      "description": "Bundled automotive maintenance package priced in OMR.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 120 },
+        "audience": { "type": "string", "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 1000 },
+        "billingCycle": { "type": "string", "enum": ["one-time", "quarterly", "annual"] },
+        "price": { "type": "number" },
+        "currency": { "type": "string", "maxLength": 8 },
+        "savingsPercent": { "type": "number" },
+        "includedServiceIds": { "type": "array" },
+        "highlights": { "type": "array" },
+        "active": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "billingCycle", "price", "active", "updatedAt"]
+    },
+    "WorkshopLocation": {
+      "title": "WorkshopLocation",
+      "description": "DreamonX Oman workshop location with Muscat operating hours and bay capacity.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 120 },
+        "address": { "type": "string", "maxLength": 240 },
+        "city": { "type": "string", "maxLength": 80 },
+        "phone": { "type": "string", "maxLength": 32 },
+        "email": { "type": "string", "maxLength": 254 },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "openHour": { "type": "number" },
+        "closeHour": { "type": "number" },
+        "closedDays": { "type": "array" },
+        "capacityPerSlot": { "type": "number" },
+        "active": { "type": "boolean" }
+      },
+      "required": ["id", "name", "address", "lat", "lng", "openHour", "closeHour", "capacityPerSlot", "active"]
+    },
+    "Mechanic": {
+      "title": "Mechanic",
+      "description": "Certified DreamonX employee/technician profile and daily shift schedule.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uid": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 120 },
+        "title": { "type": "string", "maxLength": 120 },
+        "bio": { "type": "string", "maxLength": 800 },
+        "photoUrl": { "type": "string", "maxLength": 200000 },
+        "locationId": { "type": "string", "maxLength": 128 },
+        "specialties": { "type": "array" },
+        "yearsExperience": { "type": "number" },
+        "rating": { "type": "number" },
+        "available": { "type": "boolean" },
+        "workingDays": { "type": "array" },
+        "shiftStart": { "type": "string", "maxLength": 10 },
+        "shiftEnd": { "type": "string", "maxLength": 10 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "title", "locationId", "specialties", "available", "updatedAt"]
+    },
+    "Vehicle": {
+      "title": "Vehicle",
+      "description": "Customer registered vehicle (kilometers odometer).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "brand": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "model": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "year": { "type": "number" },
+        "registrationNumber": { "type": "string", "minLength": 2, "maxLength": 24 },
+        "vehicleType": { "type": "string", "enum": ["Sedan", "SUV", "Coupe", "Hatchback", "Truck", "EV", "Van"] },
+        "fuelType": { "type": "string", "enum": ["Petrol", "Diesel", "Hybrid", "Electric", "Plug-in Hybrid"] },
+        "transmission": { "type": "string", "enum": ["Automatic", "Manual", "Dual-Clutch", "Single-Speed EV"] },
+        "color": { "type": "string", "maxLength": 40 },
+        "mileage": { "type": "number" },
+        "imageUrl": { "type": "string", "maxLength": 200000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "brand", "model", "year", "registrationNumber", "vehicleType", "fuelType", "transmission", "mileage", "createdAt", "updatedAt"]
+    },
+    "Booking": {
+      "title": "Booking",
+      "description": "DreamonX Oman service appointment record in OMR.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reference": { "type": "string", "maxLength": 32 },
+        "customerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerName": { "type": "string", "maxLength": 120 },
+        "customerEmail": { "type": "string", "maxLength": 254 },
+        "customerPhone": { "type": "string", "maxLength": 32 },
+        "vehicleId": { "type": "string", "maxLength": 128 },
+        "vehicleSummary": { "type": "string", "maxLength": 160 },
+        "serviceId": { "type": "string", "maxLength": 128 },
+        "serviceName": { "type": "string", "maxLength": 120 },
+        "serviceDurationMins": { "type": "number" },
+        "locationId": { "type": "string", "maxLength": 128 },
+        "locationName": { "type": "string", "maxLength": 120 },
+        "date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "timeSlot": { "type": "string", "pattern": "^\\d{2}:\\d{2}$", "maxLength": 5 },
+        "mechanicId": { "type": "string", "maxLength": 128 },
+        "mechanicUid": { "type": "string", "maxLength": 128 },
+        "mechanicName": { "type": "string", "maxLength": 120 },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "status": {
+          "type": "string",
+          "enum": ["Pending", "Confirmed", "Assigned", "Accepted", "Vehicle Received", "Inspection", "In Progress", "Waiting for Parts", "Completed", "Cancelled"]
+        },
+        "paymentMethod": { "type": "string", "enum": ["cash", "online"] },
+        "paymentStatus": { "type": "string", "enum": ["pending", "paid", "failed", "refunded"] },
+        "currency": { "type": "string", "maxLength": 8 },
+        "subtotal": { "type": "number" },
+        "discountAmount": { "type": "number" },
+        "couponCode": { "type": "string", "maxLength": 40 },
+        "totalAmount": { "type": "number" },
+        "slotLockKey": { "type": "string", "maxLength": 160 },
+        "reviewed": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "reference", "customerId", "vehicleId", "serviceId", "locationId", "date", "timeSlot", "status", "paymentMethod", "paymentStatus", "totalAmount", "slotLockKey", "createdAt", "updatedAt"]
+    },
+    "BookingStatusHistory": {
+      "title": "BookingStatusHistory",
+      "description": "Immutable audit log of booking status transitions.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "bookingId": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "maxLength": 40 },
+        "note": { "type": "string", "maxLength": 500 },
+        "changedBy": { "type": "string", "maxLength": 128 },
+        "changedByName": { "type": "string", "maxLength": 120 },
+        "changedByRole": { "type": "string", "maxLength": 32 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "bookingId", "status", "changedBy", "changedByRole", "createdAt"]
+    },
+    "SlotReservation": {
+      "title": "SlotReservation",
+      "description": "PII-free bay reservation lock to prevent double bookings.",
+      "type": "object",
+      "properties": {
+        "lockKey": { "type": "string", "maxLength": 160, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "bookingId": { "type": "string", "maxLength": 128 },
+        "customerId": { "type": "string", "maxLength": 128 },
+        "locationId": { "type": "string", "maxLength": 128 },
+        "date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "timeSlot": { "type": "string", "pattern": "^\\d{2}:\\d{2}$", "maxLength": 5 },
+        "durationMins": { "type": "number" },
+        "bayIndex": { "type": "number" },
+        "mechanicId": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["active", "cancelled"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["lockKey", "bookingId", "customerId", "locationId", "date", "timeSlot", "durationMins", "bayIndex", "status", "createdAt"]
+    },
+    "PaymentRecord": {
+      "title": "PaymentRecord",
+      "description": "Payment transaction and OMR digital invoice reference.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "bookingId": { "type": "string", "maxLength": 128 },
+        "bookingReference": { "type": "string", "maxLength": 32 },
+        "invoiceNumber": { "type": "string", "maxLength": 32 },
+        "customerId": { "type": "string", "maxLength": 128 },
+        "customerName": { "type": "string", "maxLength": 120 },
+        "mechanicUid": { "type": "string", "maxLength": 128 },
+        "amount": { "type": "number" },
+        "currency": { "type": "string", "maxLength": 8 },
+        "method": { "type": "string", "enum": ["cash", "online"] },
+        "status": { "type": "string", "enum": ["pending", "paid", "failed", "refunded"] },
+        "providerIntentId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "bookingId", "invoiceNumber", "customerId", "amount", "method", "status", "createdAt", "updatedAt"]
+    },
+    "NotificationItem": {
+      "title": "NotificationItem",
+      "description": "In-app notification entry for customers or employees.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "recipientId": { "type": "string", "maxLength": 128 },
+        "channel": { "type": "string", "enum": ["user", "employee", "admin"] },
+        "type": { "type": "string", "maxLength": 64 },
+        "title": { "type": "string", "maxLength": 160 },
+        "message": { "type": "string", "maxLength": 500 },
+        "bookingId": { "type": "string", "maxLength": 128 },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "recipientId", "channel", "type", "title", "message", "read", "createdAt"]
+    },
+    "ReviewItem": {
+      "title": "ReviewItem",
+      "description": "Verified customer review tied to a completed booking.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "bookingId": { "type": "string", "maxLength": 128 },
+        "serviceId": { "type": "string", "maxLength": 128 },
+        "serviceName": { "type": "string", "maxLength": 120 },
+        "customerId": { "type": "string", "maxLength": 128 },
+        "customerName": { "type": "string", "maxLength": 120 },
+        "rating": { "type": "number" },
+        "comment": { "type": "string", "maxLength": 1000 },
+        "status": { "type": "string", "enum": ["published", "hidden"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "bookingId", "serviceId", "customerId", "customerName", "rating", "comment", "status", "createdAt", "updatedAt"]
+    },
+    "Coupon": {
+      "title": "Coupon",
+      "description": "Promotional discount coupon denominated in OMR or percent.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "code": { "type": "string", "maxLength": 40 },
+        "title": { "type": "string", "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 300 },
+        "discountType": { "type": "string", "enum": ["percent", "fixed"] },
+        "discountValue": { "type": "number" },
+        "minSpend": { "type": "number" },
+        "currency": { "type": "string", "maxLength": 8 },
+        "active": { "type": "boolean" },
+        "expiresAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["id", "code", "title", "discountType", "discountValue", "minSpend", "active"]
+    },
+    "MaintenanceReminder": {
+      "title": "MaintenanceReminder",
+      "description": "Smart vehicle maintenance reminder.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "vehicleId": { "type": "string", "maxLength": 128 },
+        "vehicleSummary": { "type": "string", "maxLength": 120 },
+        "customerId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 160 },
+        "dueDate": { "type": "string", "maxLength": 32 },
+        "dueMileage": { "type": "number" },
+        "priority": { "type": "string", "enum": ["routine", "upcoming", "urgent"] },
+        "completed": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "vehicleId", "customerId", "title", "priority", "completed", "createdAt"]
+    },
+    "ContactMessage": {
+      "title": "ContactMessage",
+      "description": "Customer contact or support inquiry.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 120 },
+        "email": { "type": "string", "maxLength": 254 },
+        "phone": { "type": "string", "maxLength": 32 },
+        "subject": { "type": "string", "maxLength": 160 },
+        "message": { "type": "string", "maxLength": 2000 },
+        "status": { "type": "string", "enum": ["new", "in_review", "resolved"] },
+        "adminNotes": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "email", "subject", "message", "status", "createdAt"]
+    },
+    "ActivityLog": {
+      "title": "ActivityLog",
+      "description": "Audit trail of employee workshop operations.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorId": { "type": "string", "maxLength": 128 },
+        "actorEmail": { "type": "string", "maxLength": 254 },
+        "actorRole": { "type": "string", "maxLength": 32 },
+        "action": { "type": "string", "maxLength": 120 },
+        "targetType": { "type": "string", "maxLength": 64 },
+        "targetId": { "type": "string", "maxLength": 128 },
+        "details": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "actorId", "actorRole", "action", "targetType", "targetId", "createdAt"]
+    },
+    "WorkshopSettings": {
+      "title": "WorkshopSettings",
+      "description": "Configurable Oman workshop operational rules and contact information.",
+      "type": "object",
+      "properties": {
+        "businessName": { "type": "string", "maxLength": 120 },
+        "tagline": { "type": "string", "maxLength": 200 },
+        "country": { "type": "string", "maxLength": 64 },
+        "currency": { "type": "string", "maxLength": 8 },
+        "timezone": { "type": "string", "maxLength": 64 },
+        "supportEmail": { "type": "string", "maxLength": 254 },
+        "supportPhone": { "type": "string", "maxLength": 32 },
+        "cancellationWindowHours": { "type": "number" },
+        "allowMechanicSelection": { "type": "boolean" },
+        "businessHoursSummary": { "type": "string", "maxLength": 200 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["businessName", "supportEmail", "supportPhone", "cancellationWindowHours", "allowMechanicSelection", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User profile documents isolated to owner or platform operator."
+    },
+    "/staffRoles/{userId}": {
+      "schema": { "$ref": "#/entities/StaffRole" },
+      "description": "Authoritative employee role assignments."
+    },
+    "/services/{serviceId}": {
+      "schema": { "$ref": "#/entities/ServiceItem" },
+      "description": "Publicly readable Oman automotive service catalog priced in OMR."
+    },
+    "/packages/{packageId}": {
+      "schema": { "$ref": "#/entities/ServicePackage" },
+      "description": "Featured service packages priced in OMR."
+    },
+    "/locations/{locationId}": {
+      "schema": { "$ref": "#/entities/WorkshopLocation" },
+      "description": "DreamonX Oman workshop locations."
+    },
+    "/mechanics/{mechanicId}": {
+      "schema": { "$ref": "#/entities/Mechanic" },
+      "description": "Employee technician directory and daily shift schedule."
+    },
+    "/vehicles/{vehicleId}": {
+      "schema": { "$ref": "#/entities/Vehicle" },
+      "description": "Customer registered vehicles."
+    },
+    "/bookings/{bookingId}": {
+      "schema": { "$ref": "#/entities/Booking" },
+      "description": "Customer service bookings."
+    },
+    "/bookings/{bookingId}/statusHistory/{historyId}": {
+      "schema": { "$ref": "#/entities/BookingStatusHistory" },
+      "description": "Immutable status transition timeline per booking."
+    },
+    "/slotReservations/{lockKey}": {
+      "schema": { "$ref": "#/entities/SlotReservation" },
+      "description": "PII-free bay slot locks for real-time availability and double-booking prevention."
+    },
+    "/payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/PaymentRecord" },
+      "description": "OMR booking payment records and invoice identifiers."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/NotificationItem" },
+      "description": "In-app notifications."
+    },
+    "/reviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/ReviewItem" },
+      "description": "Verified customer reviews."
+    },
+    "/coupons/{couponId}": {
+      "schema": { "$ref": "#/entities/Coupon" },
+      "description": "Promotional discount coupons."
+    },
+    "/maintenanceReminders/{reminderId}": {
+      "schema": { "$ref": "#/entities/MaintenanceReminder" },
+      "description": "Vehicle maintenance reminders."
+    },
+    "/contactMessages/{messageId}": {
+      "schema": { "$ref": "#/entities/ContactMessage" },
+      "description": "Contact and support messages."
+    },
+    "/activityLogs/{logId}": {
+      "schema": { "$ref": "#/entities/ActivityLog" },
+      "description": "Employee workshop activity logs."
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/WorkshopSettings" },
+      "description": "Configurable Oman workshop operational settings."
+    }
+  }
+}

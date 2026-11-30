@@ -1,0 +1,6 @@
+{
+  "name": "AutoCare Pro",
+  "description": "Precision automotive service, real-time bay scheduling, fleet vehicle management, and workshop operations platform.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
